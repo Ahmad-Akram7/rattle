@@ -372,7 +372,7 @@ class HeadAndCaps(unittest.TestCase):
             return {"author"}
         with mock.patch.multiple(
                 B, REPO="o/r", base_context=lambda: {"policy": {}}, open_prs=lambda: [pull],
-                gh_pages=lambda path: [{"id": 12, "head_sha": "sha2"}] if "action_required" in path else comments,
+                gh_pages=lambda path: [{"id": 12, "head_sha": "sha2", "event": "pull_request"}] if "action_required" in path else comments,
                 read_files=lambda *a: [], log=lambda msg: None, say=lambda number, body, mark=None: None), \
                 mock.patch.object(B.G, "ci_reasons", reasons):
             self.assertEqual(B.approve_ci(), 0)
@@ -383,11 +383,12 @@ class ApproveCiRunEvents(unittest.TestCase):
     def test_review_triggered_run_is_left_alone(self):
         run = {"id": 11, "head_sha": "a" * 40, "event": "pull_request_review"}
         logs = []
+        gh_mock = mock.Mock()
         with mock.patch.multiple(
                 B, base_context=lambda: {"policy": {}}, gh_pages=lambda path: [run] if "actions/runs?" in path else [],
-                open_prs=lambda: [], gh=mock.Mock(), log=logs.append):
+                open_prs=lambda: [], gh=gh_mock, log=logs.append):
             self.assertEqual(B.approve_ci(), 0)
-        self.assertFalse(B.gh.called)
+        gh_mock.assert_not_called()
         self.assertTrue(any("pull_request_review" in line and "left alone" in line for line in logs), logs)
 
     def test_refused_approval_is_logged_and_next_run_is_processed(self):
@@ -398,9 +399,9 @@ class ApproveCiRunEvents(unittest.TestCase):
         ]
         prs = [
             {"number": 21, "head": {"sha": first_sha, "ref": "one", "repo": {"full_name": "o/r"}},
-             "user": {"id": 101, "login": "one"}},
+             "user": {"id": 101, "login": "one", "type": "User"}},
             {"number": 22, "head": {"sha": second_sha, "ref": "two", "repo": {"full_name": "o/r"}},
-             "user": {"id": 102, "login": "two"}},
+             "user": {"id": 102, "login": "two", "type": "User"}},
         ]
         calls, logs = [], []
 
