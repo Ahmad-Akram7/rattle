@@ -379,5 +379,53 @@ class HeadAndCaps(unittest.TestCase):
         self.assertEqual(seen, [(1, 1)])
 
 
+class ApproveCiRunEvents(unittest.TestCase):
+    def test_review_triggered_run_is_left_alone(self):
+        run = {"id": 11, "head_sha": "a" * 40, "event": "pull_request_review"}
+        logs = []
+        with mock.patch.multiple(
+                B, base_context=lambda: {"policy": {}}, gh_pages=lambda path: [run] if "actions/runs?" in path else [],
+                open_prs=lambda: [], gh=mock.Mock(), log=logs.append):
+            self.assertEqual(B.approve_ci(), 0)
+        self.assertFalse(B.gh.called)
+        self.assertTrue(any("pull_request_review" in line and "left alone" in line for line in logs), logs)
+
+    def test_refused_approval_is_logged_and_next_run_is_processed(self):
+        first_sha, second_sha = "a" * 40, "b" * 40
+        runs = [
+            {"id": 11, "head_sha": first_sha, "event": "pull_request"},
+            {"id": 12, "head_sha": second_sha, "event": "pull_request"},
+        ]
+        prs = [
+            {"number": 21, "head": {"sha": first_sha, "ref": "one", "repo": {"full_name": "o/r"}},
+             "user": {"id": 101, "login": "one"}},
+            {"number": 22, "head": {"sha": second_sha, "ref": "two", "repo": {"full_name": "o/r"}},
+             "user": {"id": 102, "login": "two"}},
+        ]
+        calls, logs = [], []
+
+        def gh(path, *args, data=None):
+            calls.append(path)
+            if path.endswith("/runs/11/approve"):
+                raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 403: action not allowed")
+            return None
+
+        def pages(path):
+            return runs if "actions/runs?" in path else []
+
+        with mock.patch.multiple(
+                B, base_context=lambda: {"policy": {}}, gh_pages=pages, open_prs=lambda: prs,
+                gh=gh, log=logs.append, acting=lambda: True, own_branch=lambda raw: False,
+                read_files=lambda number, policy, sha: ["example.rt"]):
+            with mock.patch.object(B.G, "ci_reasons", return_value=[]):
+                self.assertEqual(B.approve_ci(), 0)
+
+        self.assertIn("repos/o/r/actions/runs/11/approve", calls)
+        self.assertIn("repos/o/r/actions/runs/12/approve", calls)
+        self.assertTrue(any("HTTP 403: action not allowed" in line and "11" in line for line in logs), logs)
+        self.assertTrue(any("run 12 approved" in line for line in logs), logs)
+        self.assertTrue(any("/issues/22/comments" in path for path in calls), calls)
+
+
 if __name__ == "__main__":
     unittest.main()
