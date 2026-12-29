@@ -415,7 +415,7 @@ class ApproveCiRunEvents(unittest.TestCase):
             return runs if "actions/runs?" in path else []
 
         with mock.patch.multiple(
-                B, base_context=lambda: {"policy": {}}, gh_pages=pages, open_prs=lambda: prs,
+                B, REPO="o/r", base_context=lambda: {"policy": {}}, gh_pages=pages, open_prs=lambda: prs,
                 gh=gh, log=logs.append, acting=lambda: True, own_branch=lambda raw: False,
                 read_files=lambda number, policy, sha: ["example.rt"]):
             with mock.patch.object(B.G, "ci_reasons", return_value=[]):
