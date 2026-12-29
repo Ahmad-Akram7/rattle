@@ -381,13 +381,20 @@ class HeadAndCaps(unittest.TestCase):
 
 class ApproveCiRunEvents(unittest.TestCase):
     def test_review_triggered_run_is_left_alone(self):
-        run = {"id": 11, "head_sha": "a" * 40, "event": "pull_request_review"}
+        sha = "a" * 40
+        run = {"id": 11, "head_sha": sha, "event": "pull_request_review"}
+        pr = {"number": 21, "head": {"sha": sha, "ref": "topic", "repo": {"full_name": "o/r"}},
+              "user": {"id": 101, "login": "one", "type": "User"}}
         logs = []
         gh_mock = mock.Mock()
         with mock.patch.multiple(
-                B, base_context=lambda: {"policy": {}}, gh_pages=lambda path: [run] if "actions/runs?" in path else [],
-                open_prs=lambda: [], gh=gh_mock, log=logs.append):
-            self.assertEqual(B.approve_ci(), 0)
+                B, REPO="o/r", base_context=lambda: {"policy": {}},
+                gh_pages=lambda path: [run] if "actions/runs?" in path else [],
+                open_prs=lambda: [pr], gh=gh_mock, log=logs.append,
+                acting=lambda: True, own_branch=lambda raw: False,
+                read_files=lambda number, policy, head: ["example.rt"]):
+            with mock.patch.object(B.G, "ci_reasons", return_value=[]):
+                self.assertEqual(B.approve_ci(), 0)
         gh_mock.assert_not_called()
         self.assertTrue(any("pull_request_review" in line and "left alone" in line for line in logs), logs)
 
