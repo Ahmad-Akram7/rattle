@@ -369,6 +369,9 @@ def approve_ci():
     total = sum(approved.values())
     done = set()
     for run in waiting:
+        if run.get("event") != "pull_request":
+            log(f"approve-ci: run {run['id']} uses event {run.get('event')!r}; left alone")
+            continue
         raw = by_head.get(run["head_sha"])
         if raw is None:
             log(f"approve-ci: run {run['id']} is for no open PR's current head; left alone")
@@ -400,7 +403,12 @@ def approve_ci():
             continue
         log(f"approve-ci: #{number} run {run['id']} approved")
         if acting():
-            gh(f"repos/{REPO}/actions/runs/{run['id']}/approve", "-X", "POST")
+            try:
+                gh(f"repos/{REPO}/actions/runs/{run['id']}/approve", "-X", "POST")
+            except subprocess.CalledProcessError as e:
+                detail = (e.stderr or e.stdout or str(e)).strip()
+                log(f"approve-ci: GitHub refused approval for run {run['id']}: {detail}")
+                continue
             if run["head_sha"] not in done:
                 gh(f"repos/{REPO}/issues/{number}/comments", "-X", "POST", "--input", "-",
                    data={"body": f"{CI_MARK} {uid} {run['head_sha']} -->\nCI started for {run['head_sha'][:7]}."})
